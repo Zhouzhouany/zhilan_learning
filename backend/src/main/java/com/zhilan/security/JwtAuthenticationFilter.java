@@ -1,5 +1,7 @@
 package com.zhilan.security;
 
+import com.zhilan.entity.User;
+import com.zhilan.mapper.UserMapper;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,9 +19,11 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
+    private final UserMapper userMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserMapper userMapper) {
         this.jwtService = jwtService;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -30,9 +34,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = header.substring(7).trim();
             try {
                 AuthUser user = jwtService.parseToken(token);
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                        user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role().toUpperCase())));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                // 校验用户仍存在且未被停用，避免旧 Token（如数据库重置或账号被删除后）在写入关联表时触发 500
+                User dbUser = userMapper.findById(user.id());
+                if (dbUser != null && dbUser.getStatus() != null && dbUser.getStatus() == 1) {
+                    AuthUser current = new AuthUser(dbUser.getId(), dbUser.getUsername(), dbUser.getRole());
+                    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                            current, null, List.of(new SimpleGrantedAuthority("ROLE_" + current.role().toUpperCase())));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                } else {
+                    SecurityContextHolder.clearContext();
+                }
             } catch (JwtException | IllegalArgumentException ignored) {
                 SecurityContextHolder.clearContext();
             }
