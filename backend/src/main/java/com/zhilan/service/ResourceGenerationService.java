@@ -2,7 +2,6 @@ package com.zhilan.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhilan.ai.AiClient;
 import com.zhilan.common.BizException;
 import com.zhilan.entity.*;
@@ -33,7 +32,6 @@ public class ResourceGenerationService {
     private final KnowledgeService knowledgeService;
     private final AiUsageService usageService;
     private final AiClient aiClient;
-    private final BilibiliService bilibiliService;
     private final ObjectMapper objectMapper;
     private final LogService logService;
 
@@ -59,59 +57,43 @@ public class ResourceGenerationService {
             Long planTaskId = ctx.path("taskId").isNull() ? null : ctx.path("taskId").asLong(0);
             if (planTaskId != null && planTaskId == 0) planTaskId = null;
 
-            JsonNode root;
-            if ("VIDEO_COURSE".equals(type)) {
-                updateTask(taskId, "RUNNING", 30, "检索 B 站视频课程");
-                Map<String, Object> found = bilibiliService.searchCourse(course, kp);
-                Object videosObj = found.get("videos");
-                ObjectNode videoRoot = objectMapper.createObjectNode();
-                int count = videosObj instanceof List<?> list ? list.size() : 0;
-                videoRoot.put("title", kp + " 视频课程");
-                videoRoot.put("summary", "来自 B 站的「" + course + " · " + kp + "」相关视频课程，共精选 " + count + " 个，可直接在页内播放。");
-                videoRoot.put("source", "BILIBILI");
-                videoRoot.put("query", String.valueOf(found.get("query")));
-                videoRoot.set("videos", objectMapper.valueToTree(videosObj));
-                root = videoRoot;
-                updateTask(taskId, "RUNNING", 78, "整理视频课程");
-            } else {
-                updateTask(taskId, "RUNNING", 15, "组织课程上下文");
-                String prompt = "资源类型：" + type + "\n课程：" + course + "\n知识点：" + kp
-                        + "\n学习要求：" + (requirement == null || requirement.isBlank() ? "结合计算机专业本科水平，给出清晰示例与易错点。" : requirement)
-                        + "\n请严格按以下 JSON 结构输出：\n" + schemaFor(type);
-                updateTask(taskId, "RUNNING", 35, "生成学习内容");
-                long start = System.currentTimeMillis();
-                AiClient.AiResult draft;
-                try {
-                    draft = aiClient.chat("resource:" + type, GENERATOR_SYSTEM, prompt, true);
-                    usageService.record(userId, "resource:" + type, draft, start, true);
-                } catch (RuntimeException e) {
-                    usageService.record(userId, "resource:" + type, null, start, false);
-                    throw e;
+            updateTask(taskId, "RUNNING", 15, "组织课程上下文");
+            String prompt = "资源类型：" + type + "\n课程：" + course + "\n知识点：" + kp
+                    + "\n学习要求：" + (requirement == null || requirement.isBlank() ? "结合计算机专业本科水平，给出清晰示例与易错点。" : requirement)
+                    + "\n请严格按以下 JSON 结构输出：\n" + schemaFor(type);
+            updateTask(taskId, "RUNNING", 35, "生成学习内容");
+            long start = System.currentTimeMillis();
+            AiClient.AiResult draft;
+            try {
+                draft = aiClient.chat("resource:" + type, GENERATOR_SYSTEM, prompt, true);
+                usageService.record(userId, "resource:" + type, draft, start, true);
+            } catch (RuntimeException e) {
+                usageService.record(userId, "resource:" + type, null, start, false);
+                throw e;
+            }
+            JsonNode root = objectMapper.readTree(stripFence(draft.content()));
+            updateTask(taskId, "RUNNING", 65, "质量审查");
+            long reviewStart = System.currentTimeMillis();
+            try {
+                String reviewPrompt = "资源类型：" + type + "\n知识点：" + kp + "\n资源内容：\n"
+                        + trim(objectMapper.writeValueAsString(root), 5000);
+                AiClient.AiResult review = aiClient.chat("reviewer", REVIEW_SYSTEM, reviewPrompt, true);
+                usageService.record(userId, "reviewer", review, reviewStart, true);
+                JsonNode reviewNode = objectMapper.readTree(stripFence(review.content()));
+                if (!reviewNode.path("pass").asBoolean(true)) {
+                    String issues = reviewNode.path("issues").toString();
+                    updateTask(taskId, "RUNNING", 70, "按审查意见返修");
+                    long fixStart = System.currentTimeMillis();
+                    AiClient.AiResult fixed = aiClient.chat("resource:" + type, GENERATOR_SYSTEM,
+                            prompt + "\n上一次审查发现的问题：" + issues + "\n请修正后重新输出完整 JSON。", true);
+                    usageService.record(userId, "resource:" + type + ":revise", fixed, fixStart, true);
+                    root = objectMapper.readTree(stripFence(fixed.content()));
                 }
-                root = objectMapper.readTree(stripFence(draft.content()));
-                updateTask(taskId, "RUNNING", 65, "质量审查");
-                long reviewStart = System.currentTimeMillis();
-                try {
-                    String reviewPrompt = "资源类型：" + type + "\n知识点：" + kp + "\n资源内容：\n"
-                            + trim(objectMapper.writeValueAsString(root), 5000);
-                    AiClient.AiResult review = aiClient.chat("reviewer", REVIEW_SYSTEM, reviewPrompt, true);
-                    usageService.record(userId, "reviewer", review, reviewStart, true);
-                    JsonNode reviewNode = objectMapper.readTree(stripFence(review.content()));
-                    if (!reviewNode.path("pass").asBoolean(true)) {
-                        String issues = reviewNode.path("issues").toString();
-                        updateTask(taskId, "RUNNING", 70, "按审查意见返修");
-                        long fixStart = System.currentTimeMillis();
-                        AiClient.AiResult fixed = aiClient.chat("resource:" + type, GENERATOR_SYSTEM,
-                                prompt + "\n上一次审查发现的问题：" + issues + "\n请修正后重新输出完整 JSON。", true);
-                        usageService.record(userId, "resource:" + type + ":revise", fixed, fixStart, true);
-                        root = objectMapper.readTree(stripFence(fixed.content()));
-                    }
-                } catch (BizException e) {
-                    if (e.getCode() == 503) throw e;
-                    // 审查结果格式异常时不阻断已生成的资源
-                } catch (Exception ignored) {
-                    // 审查异常不阻断已生成的资源
-                }
+            } catch (BizException e) {
+                if (e.getCode() == 503) throw e;
+                // 审查结果格式异常时不阻断已生成的资源
+            } catch (Exception ignored) {
+                // 审查异常不阻断已生成的资源
             }
             updateTask(taskId, "RUNNING", 82, "保存学习资源");
             LearningResource resource = saveResource(userId, type, root, title, course, kp, planId, moduleId);
@@ -162,10 +144,7 @@ public class ResourceGenerationService {
         if ("ARTICLE".equals(type) && (resource.getContentMd() == null || resource.getContentMd().isBlank())) {
             throw new BizException(502, "生成结果缺少讲义正文");
         }
-        if ("VIDEO_COURSE".equals(type) && root.path("videos").size() == 0) {
-            throw new BizException(502, "未获取到可用的 B 站视频课程");
-        }
-        resource.setContentJson(objectMapper.writeValueAsString(root));
+                resource.setContentJson(objectMapper.writeValueAsString(root));
         resource.setStatus("READY");
         resourceMapper.insert(resource);
 
@@ -243,8 +222,7 @@ public class ResourceGenerationService {
             case "MINDMAP" -> "{\"title\":\"\",\"summary\":\"\",\"mermaid\":\"graph TD 开头的 Mermaid 源码，节点文字用方括号包裹；文字里含括号、冒号等符号时必须用双引号包裹，例如 C1[\"第 i 层最多 2^(i-1) 个结点\"]\"}";
             case "ANIMATION" -> "{\"title\":\"\",\"summary\":\"\",\"html\":\"完整的单文件 HTML，含内联 CSS 和 JS，展示知识点过程，无外部依赖\"}";
             case "PODCAST" -> "{\"title\":\"\",\"summary\":\"\",\"durationMinutes\":4,\"sections\":[{\"title\":\"\",\"content\":\"可直接朗读的讲稿\"}]}";
-            case "VIDEO_COURSE" -> "{\"title\":\"\",\"summary\":\"\"}";
-            case "FLASHCARD" -> "{\"title\":\"\",\"summary\":\"\",\"cards\":[{\"front\":\"\",\"back\":\"\",\"knowledgePoint\":\"\"}]}，4-6 张";
+                        case "FLASHCARD" -> "{\"title\":\"\",\"summary\":\"\",\"cards\":[{\"front\":\"\",\"back\":\"\",\"knowledgePoint\":\"\"}]}，4-6 张";
             default -> "{}";
         };
     }
@@ -256,8 +234,7 @@ public class ResourceGenerationService {
             case "MINDMAP" -> " 思维导图";
             case "ANIMATION" -> " 教学动画";
             case "PODCAST" -> " 播客稿";
-            case "VIDEO_COURSE" -> " 视频课程";
-            case "FLASHCARD" -> " 记忆闪卡";
+                        case "FLASHCARD" -> " 记忆闪卡";
             default -> " 学习资源";
         };
     }
@@ -269,8 +246,7 @@ public class ResourceGenerationService {
             case "MINDMAP" -> "思维导图";
             case "ANIMATION" -> "教学动画";
             case "PODCAST" -> "播客稿";
-            case "VIDEO_COURSE" -> "视频课程";
-            case "FLASHCARD" -> "记忆闪卡";
+                        case "FLASHCARD" -> "记忆闪卡";
             default -> "学习";
         };
     }

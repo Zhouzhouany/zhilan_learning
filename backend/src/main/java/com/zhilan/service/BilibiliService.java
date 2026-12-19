@@ -73,7 +73,7 @@ public class BilibiliService {
             if (merged.size() >= MAX_VIDEOS) break;
         }
         if (merged.isEmpty()) {
-            throw new BizException(502, "没有在 B 站找到相关视频课程，试试换成更具体的知识点名称后重新生成");
+            throw new BizException(502, "没有在 B 站找到相关视频，试试换成更具体的知识点名称后再查");
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("source", "BILIBILI");

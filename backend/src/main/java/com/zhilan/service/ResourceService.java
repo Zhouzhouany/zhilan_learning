@@ -21,7 +21,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class ResourceService {
-    private static final List<String> TYPES = List.of("ARTICLE", "QUIZ", "MINDMAP", "ANIMATION", "PODCAST", "VIDEO_COURSE", "FLASHCARD");
+    private static final List<String> TYPES = List.of("ARTICLE", "QUIZ", "MINDMAP", "ANIMATION", "PODCAST", "FLASHCARD");
 
     private final ResourceMapper resourceMapper;
     private final QuizMapper quizMapper;
@@ -64,11 +64,9 @@ public class ResourceService {
         if (!TYPES.contains(type)) {
             throw new BizException("不支持的资源类型");
         }
-        if (!"VIDEO_COURSE".equals(type)) {
-            long used = chatMapper.sumTokensToday(userId);
-            if (used >= dailyTokenLimit) {
-                throw new BizException(429, "今日 AI Token 额度已用完，明天会自动恢复，或联系管理员调高额度");
-            }
+        long used = chatMapper.sumTokensToday(userId);
+        if (used >= dailyTokenLimit) {
+            throw new BizException(429, "今日 AI Token 额度已用完，明天会自动恢复，或联系管理员调高额度");
         }
         AiGenerationTask task = new AiGenerationTask();
         task.setUserId(userId);

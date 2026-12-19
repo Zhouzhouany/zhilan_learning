@@ -16,6 +16,9 @@ export const api = {
   courses: {
     list: () => http.get('/courses') as Promise<any[]>
   },
+  videos: {
+    guide: (params: { course?: string; knowledgePoint?: string }) => http.get('/videos/guide', { params }) as Promise<any>
+  },
   plans: {
     list: () => http.get('/plans') as Promise<any[]>,
     detail: (id: number | string) => http.get(`/plans/${id}`) as Promise<any>,
