@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.AnalyticsMapper">
+    <insert id="insertStudyRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO study_record (user_id, resource_id, plan_id, action, duration_seconds, score)
+        VALUES (#{userId}, #{resourceId}, #{planId}, #{action}, #{durationSeconds}, #{score})
+    </insert>
+    <select id="sumSecondsToday" resultType="long">
+        SELECT COALESCE(SUM(duration_seconds), 0) FROM study_record
+        WHERE user_id = #{userId} AND DATE(created_at) = CURDATE()
+    </select>
+    <select id="sumSecondsWeek" resultType="long">
+        SELECT COALESCE(SUM(duration_seconds), 0) FROM study_record
+        WHERE user_id = #{userId} AND created_at &gt;= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+    </select>
+    <select id="trend" resultType="map">
+        SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
+               COALESCE(SUM(duration_seconds), 0) AS seconds
+        FROM study_record
+        WHERE user_id = #{userId} AND created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+        ORDER BY day ASC
+    </select>
+    <select id="activeDates" resultType="string">
+        SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m-%d')
+        FROM study_record
+        WHERE user_id = #{userId} AND created_at &gt;= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+        ORDER BY 1 DESC
+    </select>
+    <select id="todaySummary" resultType="map">
+        SELECT COALESCE(SUM(duration_seconds), 0) AS seconds, COUNT(*) AS actions
+        FROM study_record
+        WHERE user_id = #{userId} AND DATE(created_at) = CURDATE()
+    </select>
+</mapper>

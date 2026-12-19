@@ -1,0 +1,10 @@
+# 复制为 application-local.yml 后填写本机配置；该文件已被 .gitignore 忽略
+spring:
+  datasource:
+    password: your-mysql-password
+
+ai:
+  deepseek:
+    api-key: sk-your-deepseek-api-key
+  # 没有 API Key 时可临时设为 true，使用明确标注的本地演示内容验证流程
+  mock-enabled: false

@@ -1,0 +1,345 @@
+-- 知澜智学 数据库结构
+-- MySQL 8.0+ / utf8mb4
+CREATE DATABASE IF NOT EXISTS zhilan_learning CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE zhilan_learning;
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+DROP TABLE IF EXISTS sys_log;
+DROP TABLE IF EXISTS kb_chunk;
+DROP TABLE IF EXISTS kb_document;
+DROP TABLE IF EXISTS study_record;
+DROP TABLE IF EXISTS kg_edge;
+DROP TABLE IF EXISTS kg_node;
+DROP TABLE IF EXISTS flashcard;
+DROP TABLE IF EXISTS note;
+DROP TABLE IF EXISTS ai_usage_log;
+DROP TABLE IF EXISTS ai_generation_task;
+DROP TABLE IF EXISTS ai_message;
+DROP TABLE IF EXISTS ai_conversation;
+DROP TABLE IF EXISTS wrong_question;
+DROP TABLE IF EXISTS quiz_attempt;
+DROP TABLE IF EXISTS quiz_question;
+DROP TABLE IF EXISTS resource_progress;
+DROP TABLE IF EXISTS learning_resource;
+DROP TABLE IF EXISTS plan_task;
+DROP TABLE IF EXISTS plan_module;
+DROP TABLE IF EXISTS study_plan;
+DROP TABLE IF EXISTS user_profile;
+DROP TABLE IF EXISTS sys_user;
+
+CREATE TABLE sys_user (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username VARCHAR(50) NOT NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  nickname VARCHAR(50) NOT NULL,
+  email VARCHAR(100) NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'USER',
+  status TINYINT NOT NULL DEFAULT 1,
+  avatar VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE user_profile (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL UNIQUE,
+  major VARCHAR(80) NULL,
+  foundation VARCHAR(500) NULL,
+  goal VARCHAR(255) NULL,
+  learning_style VARCHAR(255) NULL,
+  weak_points JSON NULL,
+  strengths JSON NULL,
+  daily_minutes INT NOT NULL DEFAULT 60,
+  course_focus VARCHAR(255) NULL,
+  version INT NOT NULL DEFAULT 1,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_profile_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE study_plan (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  goal TEXT NULL,
+  deadline DATE NULL,
+  daily_minutes INT NOT NULL DEFAULT 60,
+  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  progress INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_plan_user (user_id),
+  CONSTRAINT fk_plan_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE plan_module (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  plan_id BIGINT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  estimated_minutes INT NOT NULL DEFAULT 60,
+  status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+  mastery INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_module_plan (plan_id),
+  CONSTRAINT fk_module_plan FOREIGN KEY (plan_id) REFERENCES study_plan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE plan_task (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  module_id BIGINT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  type VARCHAR(30) NOT NULL DEFAULT 'STUDY',
+  status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+  due_date DATE NULL,
+  resource_id BIGINT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_task_module (module_id),
+  CONSTRAINT fk_task_module FOREIGN KEY (module_id) REFERENCES plan_module(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE learning_resource (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  plan_id BIGINT NULL,
+  module_id BIGINT NULL,
+  type VARCHAR(30) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  summary VARCHAR(500) NULL,
+  course VARCHAR(80) NULL,
+  knowledge_point VARCHAR(120) NULL,
+  content_md LONGTEXT NULL,
+  content_json LONGTEXT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'READY',
+  task_id BIGINT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_resource_user (user_id),
+  INDEX idx_resource_type (type),
+  CONSTRAINT fk_resource_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE,
+  CONSTRAINT fk_resource_plan FOREIGN KEY (plan_id) REFERENCES study_plan(id) ON DELETE SET NULL,
+  CONSTRAINT fk_resource_module FOREIGN KEY (module_id) REFERENCES plan_module(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE resource_progress (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  resource_id BIGINT NOT NULL,
+  progress INT NOT NULL DEFAULT 0,
+  duration_seconds INT NOT NULL DEFAULT 0,
+  completed TINYINT NOT NULL DEFAULT 0,
+  last_viewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_progress_user_resource (user_id, resource_id),
+  CONSTRAINT fk_progress_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE,
+  CONSTRAINT fk_progress_resource FOREIGN KEY (resource_id) REFERENCES learning_resource(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE quiz_question (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  resource_id BIGINT NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'SINGLE',
+  stem TEXT NOT NULL,
+  options_json TEXT NULL,
+  answer TEXT NOT NULL,
+  analysis TEXT NULL,
+  difficulty VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+  knowledge_point VARCHAR(120) NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_question_resource (resource_id),
+  CONSTRAINT fk_question_resource FOREIGN KEY (resource_id) REFERENCES learning_resource(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE quiz_attempt (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  resource_id BIGINT NOT NULL,
+  score INT NOT NULL DEFAULT 0,
+  answers_json LONGTEXT NULL,
+  wrong_count INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_attempt_user (user_id),
+  CONSTRAINT fk_attempt_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE,
+  CONSTRAINT fk_attempt_resource FOREIGN KEY (resource_id) REFERENCES learning_resource(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE wrong_question (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  question_id BIGINT NOT NULL,
+  wrong_answer TEXT NULL,
+  review_count INT NOT NULL DEFAULT 0,
+  mastered TINYINT NOT NULL DEFAULT 0,
+  last_review_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_wrong_user_question (user_id, question_id),
+  CONSTRAINT fk_wrong_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE,
+  CONSTRAINT fk_wrong_question FOREIGN KEY (question_id) REFERENCES quiz_question(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE ai_conversation (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  plan_id BIGINT NULL,
+  title VARCHAR(200) NOT NULL DEFAULT '新对话',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_conversation_user (user_id),
+  CONSTRAINT fk_conversation_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE ai_message (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  conversation_id BIGINT NOT NULL,
+  role VARCHAR(20) NOT NULL,
+  content LONGTEXT NOT NULL,
+  agent_stage VARCHAR(50) NULL,
+  token_count INT NOT NULL DEFAULT 0,
+  citations_json TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_message_conversation (conversation_id),
+  CONSTRAINT fk_message_conversation FOREIGN KEY (conversation_id) REFERENCES ai_conversation(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE ai_generation_task (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  resource_type VARCHAR(30) NOT NULL,
+  course VARCHAR(80) NULL,
+  knowledge_point VARCHAR(120) NULL,
+  prompt TEXT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  progress INT NOT NULL DEFAULT 0,
+  stage VARCHAR(100) NULL,
+  result_resource_id BIGINT NULL,
+  error_message VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_task_user (user_id),
+  CONSTRAINT fk_gen_task_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE ai_usage_log (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  scene VARCHAR(50) NOT NULL,
+  model VARCHAR(50) NOT NULL,
+  prompt_tokens INT NOT NULL DEFAULT 0,
+  completion_tokens INT NOT NULL DEFAULT 0,
+  total_tokens INT NOT NULL DEFAULT 0,
+  duration_ms INT NOT NULL DEFAULT 0,
+  success TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_usage_user_time (user_id, created_at),
+  CONSTRAINT fk_usage_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE note (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  plan_id BIGINT NULL,
+  resource_id BIGINT NULL,
+  title VARCHAR(200) NOT NULL,
+  content LONGTEXT NOT NULL,
+  tags VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_note_user (user_id),
+  CONSTRAINT fk_note_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE flashcard (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  resource_id BIGINT NULL,
+  front TEXT NOT NULL,
+  back TEXT NOT NULL,
+  knowledge_point VARCHAR(120) NULL,
+  ease DECIMAL(4,2) NOT NULL DEFAULT 2.50,
+  review_count INT NOT NULL DEFAULT 0,
+  next_review_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_flashcard_due (user_id, next_review_at),
+  CONSTRAINT fk_flashcard_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE kg_node (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  description TEXT NULL,
+  mastery INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_node (user_id, subject, name),
+  CONSTRAINT fk_node_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE kg_edge (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  source_id BIGINT NOT NULL,
+  target_id BIGINT NOT NULL,
+  relation VARCHAR(50) NOT NULL DEFAULT '包含',
+  weight INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uk_edge (user_id, source_id, target_id, relation),
+  CONSTRAINT fk_edge_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE,
+  CONSTRAINT fk_edge_source FOREIGN KEY (source_id) REFERENCES kg_node(id) ON DELETE CASCADE,
+  CONSTRAINT fk_edge_target FOREIGN KEY (target_id) REFERENCES kg_node(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE study_record (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  resource_id BIGINT NULL,
+  plan_id BIGINT NULL,
+  action VARCHAR(30) NOT NULL,
+  duration_seconds INT NOT NULL DEFAULT 0,
+  score INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_study_user_time (user_id, created_at),
+  CONSTRAINT fk_study_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE kb_document (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(200) NOT NULL,
+  filename VARCHAR(255) NOT NULL,
+  file_type VARCHAR(20) NOT NULL,
+  size BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'READY',
+  chunk_count INT NOT NULL DEFAULT 0,
+  uploaded_by BIGINT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_kb_uploader FOREIGN KEY (uploaded_by) REFERENCES sys_user(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE kb_chunk (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  document_id BIGINT NOT NULL,
+  chunk_index INT NOT NULL DEFAULT 0,
+  content TEXT NOT NULL,
+  token_count INT NOT NULL DEFAULT 0,
+  FULLTEXT KEY ft_kb_chunk_content (content) WITH PARSER ngram,
+  CONSTRAINT fk_chunk_document FOREIGN KEY (document_id) REFERENCES kb_document(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sys_log (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NULL,
+  module VARCHAR(50) NOT NULL,
+  action VARCHAR(100) NOT NULL,
+  detail VARCHAR(500) NULL,
+  ip VARCHAR(64) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_log_time (created_at),
+  CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES sys_user(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET FOREIGN_KEY_CHECKS = 1;

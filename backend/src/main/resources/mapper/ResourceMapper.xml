@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.ResourceMapper">
+    <sql id="resourceWhere">
+        WHERE user_id = #{userId}
+        <if test="type != null and type != ''">AND type = #{type}</if>
+        <if test="keyword != null and keyword != ''">
+            AND (title LIKE CONCAT('%', #{keyword}, '%')
+                 OR summary LIKE CONCAT('%', #{keyword}, '%')
+                 OR knowledge_point LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+    </sql>
+    <select id="list" resultType="com.zhilan.entity.LearningResource">
+        SELECT * FROM learning_resource
+        <include refid="resourceWhere"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM learning_resource
+        <include refid="resourceWhere"/>
+    </select>
+    <select id="findById" resultType="com.zhilan.entity.LearningResource">
+        SELECT * FROM learning_resource WHERE id = #{id}
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO learning_resource (user_id, plan_id, module_id, type, title, summary, course, knowledge_point,
+                                       content_md, content_json, status, task_id)
+        VALUES (#{userId}, #{planId}, #{moduleId}, #{type}, #{title}, #{summary}, #{course}, #{knowledgePoint},
+                #{contentMd}, #{contentJson}, #{status}, #{taskId})
+    </insert>
+    <update id="update">
+        UPDATE learning_resource
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="summary != null">summary = #{summary},</if>
+            <if test="contentMd != null">content_md = #{contentMd},</if>
+            <if test="contentJson != null">content_json = #{contentJson},</if>
+            <if test="status != null">status = #{status},</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+    <delete id="delete">
+        DELETE FROM learning_resource WHERE id = #{id}
+    </delete>
+    <select id="findProgress" resultType="com.zhilan.entity.ResourceProgress">
+        SELECT * FROM resource_progress WHERE user_id = #{userId} AND resource_id = #{resourceId}
+    </select>
+    <insert id="upsertProgress">
+        INSERT INTO resource_progress (user_id, resource_id, progress, duration_seconds, completed, last_viewed_at)
+        VALUES (#{userId}, #{resourceId}, #{progress}, #{durationSeconds}, #{completed}, NOW())
+        ON DUPLICATE KEY UPDATE
+            progress = VALUES(progress),
+            duration_seconds = duration_seconds + VALUES(duration_seconds),
+            completed = GREATEST(completed, VALUES(completed)),
+            last_viewed_at = NOW()
+    </insert>
+    <select id="countCompleted" resultType="long">
+        SELECT COUNT(*) FROM resource_progress WHERE user_id = #{userId} AND completed = 1
+    </select>
+    <select id="countGenerated" resultType="long">
+        SELECT COUNT(*) FROM learning_resource WHERE user_id = #{userId}
+    </select>
+    <select id="typeDistribution" resultType="map">
+        SELECT type AS type, COUNT(*) AS count FROM learning_resource
+        WHERE user_id = #{userId} GROUP BY type ORDER BY count DESC
+    </select>
+</mapper>

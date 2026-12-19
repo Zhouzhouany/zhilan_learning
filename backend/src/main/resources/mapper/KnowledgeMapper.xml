@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.KnowledgeMapper">
+    <select id="listNotes" resultType="com.zhilan.entity.Note">
+        SELECT * FROM note WHERE user_id = #{userId}
+        <if test="planId != null">AND plan_id = #{planId}</if>
+        <if test="resourceId != null">AND resource_id = #{resourceId}</if>
+        ORDER BY updated_at DESC, id DESC
+    </select>
+    <select id="findNote" resultType="com.zhilan.entity.Note">
+        SELECT * FROM note WHERE id = #{id}
+    </select>
+    <insert id="insertNote" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO note (user_id, plan_id, resource_id, title, content, tags)
+        VALUES (#{userId}, #{planId}, #{resourceId}, #{title}, #{content}, #{tags})
+    </insert>
+    <update id="updateNote">
+        UPDATE note
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="tags != null">tags = #{tags},</if>
+            <if test="planId != null">plan_id = #{planId},</if>
+            <if test="resourceId != null">resource_id = #{resourceId},</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+    <delete id="deleteNote">
+        DELETE FROM note WHERE id = #{id}
+    </delete>
+
+    <select id="listFlashcards" resultType="com.zhilan.entity.Flashcard">
+        SELECT * FROM flashcard WHERE user_id = #{userId}
+        <if test="dueOnly">AND next_review_at &lt;= NOW()</if>
+        ORDER BY next_review_at ASC, id ASC
+    </select>
+    <select id="findFlashcard" resultType="com.zhilan.entity.Flashcard">
+        SELECT * FROM flashcard WHERE id = #{id}
+    </select>
+    <insert id="insertFlashcard" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO flashcard (user_id, resource_id, front, back, knowledge_point, ease, review_count, next_review_at)
+        VALUES (#{userId}, #{resourceId}, #{front}, #{back}, #{knowledgePoint}, 2.50, 0, NOW())
+    </insert>
+    <update id="updateFlashcardReview">
+        UPDATE flashcard
+        SET ease = #{ease}, next_review_at = #{nextReviewAt}, review_count = review_count + #{increment}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+    <delete id="deleteFlashcard">
+        DELETE FROM flashcard WHERE id = #{id}
+    </delete>
+
+    <select id="listNodes" resultType="com.zhilan.entity.KgNode">
+        SELECT * FROM kg_node WHERE user_id = #{userId}
+        <if test="subject != null and subject != ''">AND subject = #{subject}</if>
+        ORDER BY mastery DESC, id ASC
+    </select>
+    <select id="listEdges" resultType="com.zhilan.entity.KgEdge">
+        SELECT * FROM kg_edge WHERE user_id = #{userId} ORDER BY id ASC
+    </select>
+    <select id="findNodeByName" resultType="com.zhilan.entity.KgNode">
+        SELECT * FROM kg_node WHERE user_id = #{userId} AND subject = #{subject} AND name = #{name}
+    </select>
+    <insert id="insertNode" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO kg_node (user_id, subject, name, description, mastery)
+        VALUES (#{userId}, #{subject}, #{name}, #{description}, #{mastery})
+    </insert>
+    <update id="updateNode">
+        UPDATE kg_node
+        SET description = #{description}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+    <insert id="insertEdgeIgnore">
+        INSERT IGNORE INTO kg_edge (user_id, source_id, target_id, relation, weight)
+        VALUES (#{userId}, #{sourceId}, #{targetId}, #{relation}, #{weight})
+    </insert>
+    <update id="updateNodeMastery">
+        UPDATE kg_node SET mastery = GREATEST(mastery, #{mastery}), updated_at = NOW()
+        WHERE user_id = #{userId} AND name = #{name}
+    </update>
+</mapper>

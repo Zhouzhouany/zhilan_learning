@@ -1,0 +1,29 @@
+# dependencies & build outputs
+node_modules/
+dist/
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# local config & secrets
+.env
+.env.*
+backend/src/main/resources/application-local.yml
+!backend/src/main/resources/application-local.example.yml
+
+# runtime files
+uploads/
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.QuizMapper">
+    <select id="listByResource" resultType="com.zhilan.entity.QuizQuestion">
+        SELECT * FROM quiz_question WHERE resource_id = #{resourceId} ORDER BY sort_order ASC, id ASC
+    </select>
+    <select id="findById" resultType="com.zhilan.entity.QuizQuestion">
+        SELECT * FROM quiz_question WHERE id = #{id}
+    </select>
+    <insert id="insertQuestion" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO quiz_question (resource_id, type, stem, options_json, answer, analysis, difficulty, knowledge_point, sort_order)
+        VALUES (#{resourceId}, #{type}, #{stem}, #{optionsJson}, #{answer}, #{analysis}, #{difficulty}, #{knowledgePoint}, #{sortOrder})
+    </insert>
+    <insert id="insertAttempt" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO quiz_attempt (user_id, resource_id, score, answers_json, wrong_count)
+        VALUES (#{userId}, #{resourceId}, #{score}, #{answersJson}, #{wrongCount})
+    </insert>
+    <insert id="upsertWrong">
+        INSERT INTO wrong_question (user_id, question_id, wrong_answer, review_count, mastered, last_review_at)
+        VALUES (#{userId}, #{questionId}, #{wrongAnswer}, 0, 0, NULL)
+        ON DUPLICATE KEY UPDATE
+            wrong_answer = VALUES(wrong_answer),
+            mastered = 0,
+            created_at = NOW()
+    </insert>
+    <sql id="wrongSelect">
+        SELECT w.id, w.user_id, w.question_id, w.wrong_answer, w.review_count, w.mastered,
+               w.last_review_at, w.created_at,
+               q.stem, q.options_json, q.answer, q.analysis, q.type, q.difficulty, q.knowledge_point, q.resource_id
+        FROM wrong_question w
+        JOIN quiz_question q ON w.question_id = q.id
+    </sql>
+    <select id="listWrong" resultType="com.zhilan.entity.WrongQuestion">
+        <include refid="wrongSelect"/>
+        WHERE w.user_id = #{userId}
+        <if test="mastered != null">AND w.mastered = #{mastered}</if>
+        ORDER BY w.mastered ASC, w.created_at DESC
+    </select>
+    <select id="findWrong" resultType="com.zhilan.entity.WrongQuestion">
+        <include refid="wrongSelect"/>
+        WHERE w.id = #{id}
+    </select>
+    <update id="updateWrongReview">
+        UPDATE wrong_question
+        SET mastered = #{mastered}, review_count = review_count + 1, last_review_at = NOW()
+        WHERE id = #{id}
+    </update>
+    <select id="countWrongByUser" resultType="long">
+        SELECT COUNT(*) FROM wrong_question WHERE user_id = #{userId}
+    </select>
+    <select id="countUnmasteredWrong" resultType="long">
+        SELECT COUNT(*) FROM wrong_question WHERE user_id = #{userId} AND mastered = 0
+    </select>
+</mapper>

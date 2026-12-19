@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.PlanMapper">
+    <select id="listByUser" resultType="com.zhilan.entity.StudyPlan">
+        SELECT * FROM study_plan WHERE user_id = #{userId} ORDER BY created_at DESC, id DESC
+    </select>
+    <select id="findById" resultType="com.zhilan.entity.StudyPlan">
+        SELECT * FROM study_plan WHERE id = #{id}
+    </select>
+    <insert id="insertPlan" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO study_plan (user_id, title, subject, goal, deadline, daily_minutes, status, progress)
+        VALUES (#{userId}, #{title}, #{subject}, #{goal}, #{deadline}, #{dailyMinutes}, #{status}, #{progress})
+    </insert>
+    <update id="updatePlan">
+        UPDATE study_plan
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="subject != null">subject = #{subject},</if>
+            <if test="goal != null">goal = #{goal},</if>
+            <if test="deadline != null">deadline = #{deadline},</if>
+            <if test="dailyMinutes != null">daily_minutes = #{dailyMinutes},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+    <delete id="deletePlan">
+        DELETE FROM study_plan WHERE id = #{id}
+    </delete>
+    <update id="updateProgress">
+        UPDATE study_plan SET progress = #{progress}, updated_at = NOW() WHERE id = #{id}
+    </update>
+
+    <select id="listModules" resultType="com.zhilan.entity.PlanModule">
+        SELECT * FROM plan_module WHERE plan_id = #{planId} ORDER BY sort_order ASC, id ASC
+    </select>
+    <select id="findModule" resultType="com.zhilan.entity.PlanModule">
+        SELECT * FROM plan_module WHERE id = #{id}
+    </select>
+    <insert id="insertModule" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO plan_module (plan_id, title, description, sort_order, estimated_minutes, status, mastery)
+        VALUES (#{planId}, #{title}, #{description}, #{sortOrder}, #{estimatedMinutes}, #{status}, #{mastery})
+    </insert>
+    <update id="updateModule">
+        UPDATE plan_module
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            <if test="estimatedMinutes != null">estimated_minutes = #{estimatedMinutes},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="mastery != null">mastery = #{mastery},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <select id="listTasksByPlan" resultType="com.zhilan.entity.PlanTask">
+        SELECT t.* FROM plan_task t
+        JOIN plan_module m ON t.module_id = m.id
+        WHERE m.plan_id = #{planId}
+        ORDER BY m.sort_order ASC, t.sort_order ASC, t.id ASC
+    </select>
+    <select id="findTask" resultType="com.zhilan.entity.PlanTask">
+        SELECT * FROM plan_task WHERE id = #{id}
+    </select>
+    <insert id="insertTask" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO plan_task (module_id, title, type, status, due_date, resource_id, sort_order)
+        VALUES (#{moduleId}, #{title}, #{type}, #{status}, #{dueDate}, #{resourceId}, #{sortOrder})
+    </insert>
+    <update id="updateTask">
+        UPDATE plan_task
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="type != null">type = #{type},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="dueDate != null">due_date = #{dueDate},</if>
+            <if test="resourceId != null">resource_id = #{resourceId},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+    <select id="countTasksByPlan" resultType="int">
+        SELECT COUNT(*) FROM plan_task t JOIN plan_module m ON t.module_id = m.id WHERE m.plan_id = #{planId}
+    </select>
+    <select id="countDoneTasksByPlan" resultType="int">
+        SELECT COUNT(*) FROM plan_task t JOIN plan_module m ON t.module_id = m.id
+        WHERE m.plan_id = #{planId} AND t.status = 'DONE'
+    </select>
+    <select id="countTasksByUser" resultType="int">
+        SELECT COUNT(*) FROM plan_task t
+        JOIN plan_module m ON t.module_id = m.id
+        JOIN study_plan p ON m.plan_id = p.id
+        WHERE p.user_id = #{userId}
+    </select>
+    <select id="countDoneTasksByUser" resultType="int">
+        SELECT COUNT(*) FROM plan_task t
+        JOIN plan_module m ON t.module_id = m.id
+        JOIN study_plan p ON m.plan_id = p.id
+        WHERE p.user_id = #{userId} AND t.status = 'DONE'
+    </select>
+    <select id="listUpcomingTasks" resultType="com.zhilan.entity.PlanTask">
+        SELECT t.* FROM plan_task t
+        JOIN plan_module m ON t.module_id = m.id
+        JOIN study_plan p ON m.plan_id = p.id
+        WHERE p.user_id = #{userId} AND t.status != 'DONE'
+        ORDER BY (t.due_date IS NULL), t.due_date ASC, t.sort_order ASC
+        LIMIT #{limit}
+    </select>
+    <update id="markTasksDoneByResource">
+        UPDATE plan_task t
+        JOIN plan_module m ON t.module_id = m.id
+        JOIN study_plan p ON m.plan_id = p.id
+        SET t.status = 'DONE', t.updated_at = NOW()
+        WHERE p.user_id = #{userId} AND t.resource_id = #{resourceId}
+    </update>
+</mapper>

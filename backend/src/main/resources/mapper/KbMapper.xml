@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhilan.mapper.KbMapper">
+    <select id="listDocuments" resultType="com.zhilan.entity.KbDocument">
+        SELECT * FROM kb_document ORDER BY created_at DESC, id DESC
+    </select>
+    <select id="findDocument" resultType="com.zhilan.entity.KbDocument">
+        SELECT * FROM kb_document WHERE id = #{id}
+    </select>
+    <insert id="insertDocument" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO kb_document (title, filename, file_type, size, status, chunk_count, uploaded_by)
+        VALUES (#{title}, #{filename}, #{fileType}, #{size}, #{status}, #{chunkCount}, #{uploadedBy})
+    </insert>
+    <delete id="deleteDocument">
+        DELETE FROM kb_document WHERE id = #{id}
+    </delete>
+    <update id="updateChunkCount">
+        UPDATE kb_document SET chunk_count = #{chunkCount}, status = 'READY' WHERE id = #{id}
+    </update>
+    <insert id="insertChunk" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO kb_chunk (document_id, chunk_index, content, token_count)
+        VALUES (#{documentId}, #{chunkIndex}, #{content}, #{tokenCount})
+    </insert>
+    <select id="listChunks" resultType="com.zhilan.entity.KbChunk">
+        SELECT * FROM kb_chunk WHERE document_id = #{documentId} ORDER BY chunk_index ASC
+    </select>
+    <select id="searchFulltext" resultType="com.zhilan.entity.KbChunk">
+        SELECT c.id, c.document_id, c.chunk_index, c.content, c.token_count,
+               d.title AS document_title,
+               MATCH(c.content) AGAINST(#{query} IN NATURAL LANGUAGE MODE) AS score
+        FROM kb_chunk c
+        JOIN kb_document d ON c.document_id = d.id
+        WHERE MATCH(c.content) AGAINST(#{query} IN NATURAL LANGUAGE MODE) &gt; 0
+        ORDER BY score DESC
+        LIMIT #{limit}
+    </select>
+    <select id="searchLike" resultType="com.zhilan.entity.KbChunk">
+        SELECT c.id, c.document_id, c.chunk_index, c.content, c.token_count, d.title AS document_title, 0 AS score
+        FROM kb_chunk c
+        JOIN kb_document d ON c.document_id = d.id
+        WHERE c.content LIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY c.id ASC
+        LIMIT #{limit}
+    </select>
+    <select id="countChunks" resultType="long">
+        SELECT COUNT(*) FROM kb_chunk
+    </select>
+</mapper>
