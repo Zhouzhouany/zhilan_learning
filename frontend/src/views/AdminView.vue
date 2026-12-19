@@ -329,7 +329,7 @@ const sceneLabels: Record<string, string> = {
   'resource:MINDMAP': '生成思维导图',
   'resource:ANIMATION': '生成教学动画',
   'resource:PODCAST': '生成播客稿',
-  'resource:VIDEO_SCRIPT': '生成微课分镜',
+  'resource:VIDEO_COURSE': '生成视频课程',
   'resource:FLASHCARD': '生成记忆闪卡'
 }
 

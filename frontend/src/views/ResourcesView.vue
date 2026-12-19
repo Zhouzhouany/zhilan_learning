@@ -119,7 +119,7 @@
           <div class="field">
             <label for="gen-req">补充要求（可选）</label>
             <textarea id="gen-req" v-model.trim="form.requirement" class="textarea" maxlength="500" placeholder="例如：先讲直觉，再给代码；练习包含一道综合应用题"></textarea>
-            <span class="hint">生成通常需要 15–60 秒，期间会经过内容生成与质量审查。</span>
+            <span class="hint">{{ formHint }}</span>
           </div>
           <div v-if="genError" class="form-alert"><CircleAlert :size="15" /> {{ genError }}</div>
         </div>
@@ -133,7 +133,7 @@
           </div>
           <h3>{{ task?.status === 'FAILED' ? '生成遇到问题' : (task?.stage || '正在生成') }}</h3>
           <p v-if="task?.status === 'FAILED'" class="gen-error-text">{{ task?.errorMessage || '生成失败，请稍后重试' }}</p>
-          <p v-else class="small muted">AI 正在为你编写 {{ resourceTypeLabels[form.type] }}，请不要关闭页面。</p>
+          <p v-else class="small muted">{{ isVideoCourse ? '正在检索并整理 B 站视频课程，请不要关闭页面。' : `AI 正在为你编写 ${resourceTypeLabels[form.type]}，请不要关闭页面。` }}</p>
           <div v-if="task?.status !== 'FAILED'" class="gen-bar">
             <div class="progress"><div class="progress-bar" :style="{ width: `${task?.progress || 0}%` }"></div></div>
             <div class="row between tiny muted" style="margin-top: 6px"><span>{{ task?.stage || '排队中' }}</span><span>{{ task?.progress || 0 }}%</span></div>
@@ -148,7 +148,7 @@
         <div class="gen-done">
           <div class="done-icon"><Check :size="26" /></div>
           <h3>资源已生成并加入资源库</h3>
-          <p class="small muted">已根据你的画像与课程知识点完成生成和审查，现在可以开始学习。</p>
+          <p class="small muted">{{ isVideoCourse ? '已从 B 站检索并整理好视频课程，现在可以直接播放学习。' : '已根据你的画像与课程知识点完成生成和审查，现在可以开始学习。' }}</p>
         </div>
       </template>
 
@@ -199,7 +199,7 @@ const typeTabs = [
   { value: 'MINDMAP', label: '思维导图' },
   { value: 'ANIMATION', label: '教学动画' },
   { value: 'PODCAST', label: '播客稿' },
-  { value: 'VIDEO_SCRIPT', label: '微课分镜' },
+  { value: 'VIDEO_COURSE', label: '视频课程' },
   { value: 'FLASHCARD', label: '记忆闪卡' }
 ]
 const typeOptions = [
@@ -208,10 +208,9 @@ const typeOptions = [
   { value: 'MINDMAP', label: '思维导图', hint: '梳理知识结构与关系', icon: Network },
   { value: 'ANIMATION', label: '教学动画', hint: '单文件 HTML 过程演示', icon: PlayCircle },
   { value: 'PODCAST', label: '播客稿', hint: '分段讲稿，可在浏览器朗读', icon: Mic },
-  { value: 'VIDEO_SCRIPT', label: '微课分镜', hint: '画面、旁白与时长脚本', icon: Film },
+  { value: 'VIDEO_COURSE', label: '视频课程', hint: '从 B 站检索并嵌入播放', icon: Film },
   { value: 'FLASHCARD', label: '记忆闪卡', hint: '自动进入闪卡复习队列', icon: Layers }
 ]
-const genSteps = ['排队', '生成内容', '质量审查', '保存资源', '更新图谱']
 const stepThresholds = [1, 20, 65, 82, 92]
 
 const loading = ref(true)
@@ -247,10 +246,19 @@ const form = reactive({
   taskId: null as number | null
 })
 
-const modalTitle = computed(() => genStep.value === 'form' ? '生成学习资源' : genStep.value === 'progress' ? '正在生成资源' : '生成完成')
+const isVideoCourse = computed(() => form.type === 'VIDEO_COURSE')
+const genSteps = computed(() => isVideoCourse.value
+  ? ['排队', '检索 B 站视频', '筛选视频课程', '保存资源', '更新图谱']
+  : ['排队', '生成内容', '质量审查', '保存资源', '更新图谱'])
+const modalTitle = computed(() => genStep.value === 'form' ? '生成学习资源' : genStep.value === 'progress' ? (isVideoCourse.value ? '正在检索视频课程' : '正在生成资源') : '生成完成')
 const modalSubtitle = computed(() => genStep.value === 'form'
-  ? '选择材料类型并指定知识点，知澜会生成内容并做一次质量审查。'
-  : genStep.value === 'progress' ? '生成过程在后台进行，通常需要 15–60 秒。' : '已保存到你的个人资源库。')
+  ? (isVideoCourse.value
+    ? '输入课程与知识点，知澜会从 B 站检索相关公开课程视频并整理成可播放的课程清单。'
+    : '选择材料类型并指定知识点，知澜会生成内容并做一次质量审查。')
+  : genStep.value === 'progress' ? (isVideoCourse.value ? '正在连接 B 站检索并筛选视频，通常几秒即可完成。' : '生成过程在后台进行，通常需要 15–60 秒。') : '已保存到你的个人资源库。')
+const formHint = computed(() => isVideoCourse.value
+  ? '视频课程会实时检索 B 站公开视频，补充要求暂不参与检索条件。'
+  : '生成通常需要 15–60 秒，期间会经过内容生成与质量审查。')
 
 onMounted(async () => {
   await Promise.all([loadCourses(), load()])
@@ -493,7 +501,7 @@ function goResult() {
 .res-type.quiz { color: #85541b; background: var(--amber-soft); }
 .res-type.mindmap { color: #385a6e; background: #e8eff3; }
 .res-type.animation { color: #6f516b; background: #f1e9ef; }
-.res-type.podcast, .res-type.video_script { color: #6a5330; background: #f4ecdc; }
+.res-type.podcast, .res-type.video_course { color: #6a5330; background: #f4ecdc; }
 .res-type.flashcard { color: #45566b; background: #e9eef5; }
 .res-card h2 { font-family: var(--font-serif); font-size: 17.5px; line-height: 1.45; letter-spacing: 0.2px; }
 .res-card h2 a { color: #1c2922; }

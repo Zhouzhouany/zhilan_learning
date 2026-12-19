@@ -227,28 +227,75 @@
         </section>
       </div>
 
-      <!-- 微课分镜 -->
-      <div v-else-if="detail.type === 'VIDEO_SCRIPT'" class="panel mt-16">
-        <div class="panel-head">
-          <div><h2>微课分镜脚本</h2><p>共 {{ videoShots.length }} 个镜头 · 预计 {{ totalShotSeconds }} 秒（约 {{ (totalShotSeconds / 60).toFixed(1) }} 分钟）</p></div>
-          <button class="btn btn-secondary btn-sm" type="button" @click="copyNarration"><Copy :size="14" /> 复制旁白稿</button>
-        </div>
-        <div class="panel-body">
-          <div v-if="!videoShots.length" class="empty" style="padding: 24px">分镜内容为空，请返回资源库重新生成。</div>
-          <div v-else class="shot-list">
-            <article v-for="(s, i) in videoShots" :key="i" class="shot">
-              <div class="shot-side">
-                <div class="shot-no">镜头 {{ s.index || i + 1 }}</div>
-                <div class="shot-dur">{{ s.duration || 30 }} 秒</div>
-              </div>
-              <div class="shot-body">
-                <div><span class="tiny muted">画面</span><p>{{ s.visual || '—' }}</p></div>
-                <div><span class="tiny muted">旁白</span><p>{{ s.narration || '—' }}</p></div>
-              </div>
-            </article>
+      <!-- 视频课程（B 站） -->
+      <div v-else-if="detail.type === 'VIDEO_COURSE'" class="video-course-layout mt-16">
+        <section class="panel video-main-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频课程</h2>
+              <p v-if="activeVideo">正在播放：{{ activeVideo.title }}</p>
+              <p v-else>视频课程列表为空，请返回资源库重新生成。</p>
+            </div>
+            <a v-if="activeVideo" class="btn btn-secondary btn-sm" :href="activeVideo.url" target="_blank" rel="noopener noreferrer">
+              <ExternalLink :size="14" /> 在 B 站打开
+            </a>
           </div>
-          <div class="shot-note"><Info :size="14" /> 本期微课资源以「分镜脚本 + 可播放动画」交付，不直接导出 MP4 文件。</div>
-        </div>
+          <div class="panel-body">
+            <div v-if="!videoCourses.length" class="empty" style="padding: 24px">没有可播放的视频课程，请返回资源库重新生成。</div>
+            <template v-else>
+              <div class="video-player-wrap">
+                <iframe
+                  :key="activeVideo.bvid"
+                  :src="activeVideo.embedUrl"
+                  :title="activeVideo.title"
+                  class="video-player-frame"
+                  frameborder="0"
+                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                  allowfullscreen
+                  referrerpolicy="no-referrer-when-downgrade"
+                ></iframe>
+              </div>
+              <div class="video-meta">
+                <div class="row" style="gap: 8px; flex-wrap: wrap; align-items: center">
+                  <span class="tag tag-green">B 站视频</span>
+                  <span v-if="activeVideo.duration" class="tiny muted">{{ activeVideo.duration }}</span>
+                  <span v-if="activeVideo.playText" class="tiny muted">{{ activeVideo.playText }} 播放</span>
+                </div>
+                <strong class="video-title">{{ activeVideo.title }}</strong>
+                <p class="small muted">
+                  {{ activeVideo.author }}<template v-if="activeVideo.description"> · {{ activeVideo.description }}</template>
+                </p>
+                <div v-if="activeVideo.tags?.length" class="video-tags">
+                  <span v-for="t in activeVideo.tags" :key="t" class="tag tag-gray">{{ t }}</span>
+                </div>
+              </div>
+              <div class="video-source-note">
+                <Info :size="14" /> 视频由 B 站公开检索提供，版权归原作者所有；若嵌入播放失败，请点击「在 B 站打开」。站外视频无法自动判定观看完成，看完后请手动标记。
+              </div>
+            </template>
+          </div>
+        </section>
+        <aside class="panel video-list-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频清单</h2>
+              <p>共 {{ videoCourses.length }} 个结果 · 点击切换播放</p>
+            </div>
+          </div>
+          <div class="video-list">
+            <button v-for="(v, i) in videoCourses" :key="v.bvid" type="button" class="video-item" :class="{ active: i === activeVideoIndex }" @click="selectVideo(i)">
+              <span class="video-thumb">
+                <img v-if="v.cover" :src="v.cover" :alt="v.title" loading="lazy" referrerpolicy="no-referrer" />
+                <span v-else class="video-thumb-placeholder"><PlayCircle :size="22" /></span>
+                <span v-if="v.duration" class="video-duration">{{ v.duration }}</span>
+              </span>
+              <span class="video-item-info">
+                <strong>{{ v.title }}</strong>
+                <small>{{ v.author }} · {{ v.playText }} 播放</small>
+              </span>
+            </button>
+          </div>
+        </aside>
       </div>
 
       <!-- 记忆闪卡 -->
@@ -311,7 +358,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight, BookOpenText, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
-  Copy, FileText, Film, Info, Layers, ListChecks, LoaderCircle, MessageSquareText,
+  ExternalLink, FileText, Film, Info, Layers, ListChecks, LoaderCircle, MessageSquareText,
   Mic, Network, PlayCircle, RefreshCw, RotateCcw, Square, Trash2, Volume2
 } from 'lucide-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
@@ -351,7 +398,7 @@ const finishing = ref(false)
 
 const typeIcons: Record<string, any> = {
   ARTICLE: FileText, QUIZ: ListChecks, MINDMAP: Network, ANIMATION: PlayCircle,
-  PODCAST: Mic, VIDEO_SCRIPT: Film, FLASHCARD: Layers
+  PODCAST: Mic, VIDEO_COURSE: Film, FLASHCARD: Layers
 }
 function typeIcon(type: string) {
   return typeIcons[type] || FileText
@@ -362,9 +409,10 @@ const outline = computed<string[]>(() => Array.isArray(detail.value?.content?.ou
 const takeaways = computed<string[]>(() => Array.isArray(detail.value?.content?.takeaways) ? detail.value.content.takeaways : [])
 const mermaidSource = computed(() => detail.value?.content?.mermaid || '')
 const podcastSections = computed<any[]>(() => Array.isArray(detail.value?.content?.sections) ? detail.value.content.sections : [])
-const videoShots = computed<any[]>(() => Array.isArray(detail.value?.content?.shots) ? detail.value.content.shots : [])
+const videoCourses = computed<any[]>(() => Array.isArray(detail.value?.content?.videos) ? detail.value.content.videos : [])
+const activeVideoIndex = ref(0)
+const activeVideo = computed<any | null>(() => videoCourses.value[activeVideoIndex.value] || videoCourses.value[0] || null)
 const flashCards = computed<any[]>(() => Array.isArray(detail.value?.content?.cards) ? detail.value.content.cards : [])
-const totalShotSeconds = computed(() => videoShots.value.reduce((sum, s) => sum + (Number(s.duration) || 0), 0))
 
 const answeredCount = computed(() => {
   const qs = detail.value?.questions || []
@@ -401,6 +449,7 @@ async function load() {
   try {
     const res = await api.resources.detail(route.params.id as string)
     detail.value = res
+    activeVideoIndex.value = 0
     Object.keys(answers).forEach((k) => delete answers[k])
     quizResult.value = null
     showMissing.value = false
@@ -600,16 +649,8 @@ function stopSpeak() {
   speakingSection.value = null
 }
 
-async function copyNarration() {
-  const text = videoShots.value
-    .map((s: any, i: number) => `镜头 ${s.index || i + 1}（${s.duration || 30} 秒）\n画面：${s.visual || ''}\n旁白：${s.narration || ''}`)
-    .join('\n\n')
-  try {
-    await navigator.clipboard.writeText(text)
-    ui.success('分镜旁白稿已复制到剪贴板')
-  } catch {
-    ui.error('复制失败，请手动选择文本复制')
-  }
+function selectVideo(index: number) {
+  activeVideoIndex.value = index
 }
 
 function toggleFlip(i: number) {
@@ -683,7 +724,7 @@ async function removeResource() {
 .res-type-badge.quiz { color: #85541b; background: var(--amber-soft); }
 .res-type-badge.mindmap { color: #385a6e; background: #e8eff3; }
 .res-type-badge.animation { color: #6f516b; background: #f1e9ef; }
-.res-type-badge.podcast, .res-type-badge.video_script { color: #6a5330; background: #f4ecdc; }
+.res-type-badge.podcast, .res-type-badge.video_course { color: #6a5330; background: #f4ecdc; }
 .res-type-badge.flashcard { color: #45566b; background: #e9eef5; }
 
 .article-layout { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 16px; align-items: start; }
@@ -779,15 +820,26 @@ async function removeResource() {
 .form-alert { display: flex; align-items: flex-start; gap: 7px; padding: 9px 11px; border-radius: 8px; background: var(--amber-soft); border: 1px solid #ead4b1; color: #7a531f; font-size: 12.5px; line-height: 1.6; }
 .form-alert svg { flex: 0 0 15px; margin-top: 2px; }
 
-.shot-list { display: flex; flex-direction: column; gap: 10px; }
-.shot { display: flex; border: 1px solid #eae4d8; border-radius: 10px; overflow: hidden; background: #fcfaf5; }
-.shot-side { width: 96px; flex: 0 0 96px; background: #eef4f0; padding: 13px 11px; border-right: 1px solid #dbe7df; display: flex; flex-direction: column; gap: 5px; }
-.shot-no { font-size: 12.5px; font-weight: 700; color: var(--pine-dark); }
-.shot-dur { font-size: 11.5px; color: #66786d; }
-.shot-body { flex: 1; padding: 12px 15px; display: grid; grid-template-columns: 1fr 1.15fr; gap: 14px; }
-.shot-body p { margin-top: 4px; font-size: 13.5px; line-height: 1.75; color: #2d3b33; white-space: pre-wrap; }
-.shot-note { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.6; }
-.shot-note svg { flex: 0 0 14px; }
+.video-course-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.video-main-panel { min-width: 0; }
+.video-player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #101814; border-radius: 12px; overflow: hidden; border: 1px solid #d7e2db; }
+.video-player-frame { width: 100%; height: 100%; display: block; border: 0; background: #101814; }
+.video-meta { padding: 14px 2px 2px; display: flex; flex-direction: column; gap: 7px; }
+.video-title { font-family: var(--font-serif); font-size: 20px; line-height: 1.4; color: var(--ink); font-weight: 700; }
+.video-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.video-source-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+.video-source-note svg { flex: 0 0 14px; margin-top: 3px; }
+.video-list { padding: 12px; display: flex; flex-direction: column; gap: 9px; max-height: 640px; overflow-y: auto; }
+.video-item { display: flex; gap: 10px; align-items: stretch; width: 100%; padding: 8px; border: 1px solid #e9e3d7; border-radius: 10px; background: #fcfaf5; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.video-item:hover { border-color: #a9c4b4; background: #fffefb; }
+.video-item.active { border-color: #3f8069; background: #f1f8f4; box-shadow: inset 3px 0 0 #3f8069; }
+.video-thumb { position: relative; width: 116px; flex: 0 0 116px; aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden; background: #e7efe9; display: grid; place-items: center; }
+.video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-thumb-placeholder { color: #5f7b6d; display: grid; place-items: center; }
+.video-duration { position: absolute; right: 4px; bottom: 4px; background: rgba(15, 23, 18, .8); color: #fff; font-size: 10.5px; line-height: 1.5; padding: 1px 5px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.video-item-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 1px 0; }
+.video-item-info strong { font-size: 13px; line-height: 1.5; font-weight: 600; color: #223229; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.video-item-info small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .flash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .flash-card { perspective: 1000px; border: 0; padding: 0; background: transparent; text-align: left; min-height: 172px; }
@@ -808,13 +860,14 @@ async function removeResource() {
   .article-layout { grid-template-columns: 1fr; }
   .article-aside { position: static; flex-direction: row; flex-wrap: wrap; }
   .article-aside > * { flex: 1 1 240px; }
+  .video-course-layout { grid-template-columns: 1fr; }
+  .video-list { max-height: none; }
   .flash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .article-main { padding: 18px 16px; }
-  .shot { flex-direction: column; }
-  .shot-side { width: auto; flex: none; flex-direction: row; border-right: 0; border-bottom: 1px solid #dbe7df; }
-  .shot-body { grid-template-columns: 1fr; gap: 9px; }
+  .video-thumb { width: 96px; flex-basis: 96px; }
+  .video-title { font-size: 18px; }
   .flash-grid { grid-template-columns: 1fr; }
   .answer-grid { grid-template-columns: 1fr; }
   .anim-frame { height: 420px; }

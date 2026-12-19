@@ -87,7 +87,7 @@ export const resourceTypeLabels: Record<string, string> = {
   MINDMAP: '思维导图',
   ANIMATION: '教学动画',
   PODCAST: '播客稿',
-  VIDEO_SCRIPT: '微课分镜',
+  VIDEO_COURSE: '视频课程',
   FLASHCARD: '记忆闪卡'
 }
 

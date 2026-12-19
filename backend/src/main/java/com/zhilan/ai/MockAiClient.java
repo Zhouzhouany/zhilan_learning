@@ -133,11 +133,7 @@ public class MockAiClient implements AiClient {
                         Map.of("title", "过程拆解", "content", "我们把它拆成三个问题：它要解决什么问题、每一步在维护什么不变量、边界情况怎么处理。"),
                         Map.of("title", "收束", "content", "最后回到一道典型题，检查你是否能独立说出完整过程，并留意最容易写错的那一步。")));
             }
-            case "VIDEO_SCRIPT" -> map.put("shots", List.of(
-                    Map.of("index", 1, "visual", "课程标题与本节问题", "narration", "这一节我们解决「" + kp + "」的核心问题。", "duration", 25),
-                    Map.of("index", 2, "visual", "过程分解动画", "narration", "先看整体流程，再逐步展开每一步的状态变化。", "duration", 50),
-                    Map.of("index", 3, "visual", "代码与边界高亮", "narration", "把过程落到代码，重点检查循环条件和空输入。", "duration", 45),
-                    Map.of("index", 4, "visual", "小结与自测题", "narration", "用一道题检验是否真正掌握。", "duration", 30)));
+            case "VIDEO_COURSE" -> map.put("summary", "来自 B 站的「" + kp + "」相关视频课程。");
             case "FLASHCARD" -> map.put("cards", List.of(
                     Map.of("front", "「" + kp + "」主要解决什么问题？", "back", "结合课程目标，说明它的输入、输出与典型使用场景。", "knowledgePoint", kp),
                     Map.of("front", "学习「" + kp + "」最容易忽略的边界是什么？", "back", "空输入、单元素、极端规模以及循环终止条件。", "knowledgePoint", kp),

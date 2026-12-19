@@ -274,7 +274,7 @@ async function load() {
 }
 
 function typeShort(type: string) {
-  return ({ ARTICLE: '讲义', QUIZ: '练习', MINDMAP: '导图', ANIMATION: '动画', PODCAST: '播客', VIDEO_SCRIPT: '分镜', FLASHCARD: '闪卡' } as any)[type] || type
+  return ({ ARTICLE: '讲义', QUIZ: '练习', MINDMAP: '导图', ANIMATION: '动画', PODCAST: '播客', VIDEO_COURSE: '视频', FLASHCARD: '闪卡' } as any)[type] || type
 }
 function taskTypeLabel(type: string) {
   return ({ STUDY: '学习', QUIZ: '练习', MINDMAP: '导图', READ: '阅读', PRACTICE: '实战' } as any)[type] || type
