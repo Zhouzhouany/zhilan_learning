@@ -7,15 +7,15 @@
       <span v-else class="kt-leaf-dot"></span>
       <div class="kt-card">
         <div class="row between" style="gap: 10px">
-          <strong>{{ node.name }}</strong>
-          <span class="kt-mastery" :class="levelClass">{{ node.mastery || 0 }}%</span>
+          <strong>{{ data.name }}</strong>
+          <span class="kt-mastery" :class="levelClass">{{ data.mastery || 0 }}%</span>
         </div>
-        <p v-if="node.description" class="kt-desc">{{ node.description }}</p>
-        <div class="kt-bar"><span :class="levelClass" :style="{ width: `${Math.min(100, node.mastery || 0)}%` }"></span></div>
+        <p v-if="data.description" class="kt-desc">{{ data.description }}</p>
+        <div class="kt-bar"><span :class="levelClass" :style="{ width: `${Math.min(100, data.mastery || 0)}%` }"></span></div>
       </div>
     </div>
     <div v-if="hasChildren && open" class="kt-children">
-      <KnowledgeTreeNode v-for="child in node.children" :key="child.node.id" :node="child" :depth="depth + 1" />
+      <KnowledgeTreeNode v-for="child in node.children" :key="childKey(child)" :node="child" :depth="depth + 1" />
     </div>
   </div>
 </template>
@@ -28,11 +28,16 @@ defineOptions({ name: 'KnowledgeTreeNode' })
 
 const props = defineProps<{ node: any; depth: number }>()
 const open = ref(true)
-const hasChildren = computed(() => Array.isArray(props.node.children) && props.node.children.length > 0)
+// 兼容两种入参：{ node, children } 包装结构，或直接传入知识点对象
+const data = computed<any>(() => props.node?.node || props.node || {})
+const hasChildren = computed(() => Array.isArray(props.node?.children) && props.node.children.length > 0)
 const levelClass = computed(() => {
-  const m = props.node.mastery || 0
+  const m = data.value.mastery || 0
   return m >= 70 ? 'high' : m >= 40 ? 'mid' : 'low'
 })
+function childKey(child: any) {
+  return child?.node?.id ?? child?.id
+}
 </script>
 
 <style scoped>
