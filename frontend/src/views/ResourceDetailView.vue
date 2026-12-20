@@ -188,18 +188,25 @@
       <div v-else-if="detail.type === 'ANIMATION'" class="panel mt-16">
         <div class="panel-head">
           <div><h2>过程演示动画</h2><p>动画在独立沙箱中运行，不会影响你的账号数据</p></div>
-          <button class="btn btn-secondary btn-sm" type="button" @click="replayAnimation"><RotateCcw :size="14" /> 重新播放</button>
+          <div class="row" style="gap: 6px">
+            <button v-if="animationUrl" class="btn btn-secondary btn-sm" type="button" @click="openAnimation"><ExternalLink :size="14" /> 新窗口打开</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="replayAnimation"><RotateCcw :size="14" /> 重新播放</button>
+          </div>
         </div>
         <div class="panel-body">
           <div v-if="!detail.content?.html" class="empty" style="padding: 30px">动画内容为空，请返回资源库重新生成。</div>
-          <iframe
-            v-else
-            :key="animKey"
-            class="anim-frame"
-            :srcdoc="detail.content.html"
-            sandbox="allow-scripts"
-            :title="`${detail.title} 教学动画`"
-          ></iframe>
+          <div v-else class="anim-stage">
+            <iframe
+              ref="animFrame"
+              :key="animKey"
+              class="anim-frame"
+              :srcdoc="detail.content.html"
+              sandbox="allow-scripts"
+              :title="`${detail.title} 教学动画`"
+              @load="onAnimationLoaded"
+            ></iframe>
+            <div v-if="!animLoaded" class="anim-loading"><LoaderCircle class="spin" :size="18" /> 正在加载动画…</div>
+          </div>
         </div>
       </div>
 
@@ -388,6 +395,10 @@ const mermaidError = ref(false)
 let mermaidSeq = 0
 
 const animKey = ref(0)
+const animFrame = ref<HTMLIFrameElement | null>(null)
+const animLoaded = ref(false)
+const animationUrl = ref('')
+let animScrolled = false
 const flipped = ref<Record<number, boolean>>({})
 
 const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -440,6 +451,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
   stopSpeak()
+  revokeAnimationUrl()
   savePartialOnLeave()
 })
 
@@ -453,6 +465,12 @@ async function load() {
     Object.keys(answers).forEach((k) => delete answers[k])
     quizResult.value = null
     showMissing.value = false
+    revokeAnimationUrl()
+    animLoaded.value = false
+    animScrolled = false
+    if (res.type === 'ANIMATION' && res.content?.html) {
+      animationUrl.value = URL.createObjectURL(new Blob([res.content.html], { type: 'text/html;charset=utf-8' }))
+    }
     if (res.type === 'MINDMAP') {
       await nextTick()
       renderMermaid()
@@ -596,8 +614,35 @@ function normalizeMermaid(source: string) {
 }
 
 function replayAnimation() {
+  animLoaded.value = false
+  animScrolled = true
   animKey.value++
   ui.info('已重新播放动画')
+}
+
+function onAnimationLoaded() {
+  animLoaded.value = true
+  if (animScrolled) return
+  animScrolled = true
+  nextTick(() => {
+    const el = animFrame.value
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.bottom > window.innerHeight - 30 || rect.top < 0) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  })
+}
+
+function openAnimation() {
+  if (animationUrl.value) window.open(animationUrl.value, '_blank', 'noopener')
+}
+
+function revokeAnimationUrl() {
+  if (animationUrl.value) {
+    URL.revokeObjectURL(animationUrl.value)
+    animationUrl.value = ''
+  }
 }
 
 function speakText(text: string, key: 'all' | number) {
@@ -811,7 +856,13 @@ async function removeResource() {
 .mermaid-error svg { flex: 0 0 16px; margin-top: 2px; }
 .mermaid-source { margin-top: 9px; padding: 11px; background: #fff; border-radius: 7px; border: 1px solid #efd6d0; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-x: auto; color: #4a3b36; }
 
-.anim-frame { width: 100%; height: 580px; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: block; }
+.anim-stage { position: relative; }
+.anim-frame { width: 100%; height: clamp(380px, 58vh, 580px); border: 1px solid var(--line); border-radius: 10px; background: #fff; display: block; }
+.anim-loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: #f5f2ea; border: 1px solid var(--line); border-radius: 10px;
+  color: var(--muted); font-size: 13px;
+}
 
 .podcast-section { border: 1px solid #ece6da; border-radius: 10px; padding: 14px 16px; background: #fcfaf5; transition: border-color .15s, background .15s; }
 .podcast-section.active { border-color: #9dbdaa; background: #f1f8f4; }
@@ -870,7 +921,7 @@ async function removeResource() {
   .video-title { font-size: 18px; }
   .flash-grid { grid-template-columns: 1fr; }
   .answer-grid { grid-template-columns: 1fr; }
-  .anim-frame { height: 420px; }
+  .anim-frame { height: 400px; }
   .result-head { gap: 14px; }
   .quiz-submit-bar { position: static; }
 }

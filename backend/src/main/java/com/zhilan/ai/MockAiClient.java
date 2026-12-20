@@ -148,15 +148,58 @@ public class MockAiClient implements AiClient {
     }
 
     private String animationHtml(String kp) {
-        return "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><style>"
-                + "body{margin:0;font-family:system-ui,sans-serif;background:#f5f2ea;color:#1d2822;display:flex;align-items:center;justify-content:center;min-height:100vh}"
-                + ".box{padding:28px;max-width:560px}.steps{display:flex;gap:10px;margin:18px 0}.step{flex:1;padding:12px;border-radius:8px;background:#e7efe9;text-align:center;transition:.3s}"
-                + ".step.on{background:#245b49;color:#fff}button{padding:9px 16px;border:0;border-radius:8px;background:#245b49;color:#fff;cursor:pointer}"
-                + "</style></head><body><div class='box'><h2>" + kp + "</h2><p id='desc'>点击下一步，观察过程如何推进。</p>"
-                + "<div class='steps'><div class='step on'>步骤 1</div><div class='step'>步骤 2</div><div class='step'>步骤 3</div></div>"
-                + "<button onclick='next()'>下一步</button></div><script>var i=0;var ds=['先确认输入与初始状态。','执行核心步骤，同时维护不变量。','检查边界并输出结果。'];"
-                + "function next(){i=(i+1)%3;document.querySelectorAll('.step').forEach(function(e,j){e.classList.toggle('on',j===i)});document.getElementById('desc').textContent=ds[i];}"
-                + "</script></body></html>";
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+                *{box-sizing:border-box}
+                body{margin:0;padding:22px 20px;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#f5f2ea;color:#1d2822}
+                .wrap{max-width:760px;margin:0 auto}
+                .tag{display:inline-block;font-size:12px;font-weight:600;color:#245b49;background:#e3efe9;border-radius:6px;padding:3px 8px;margin-bottom:10px}
+                h1{font-size:21px;line-height:1.45;margin:0 0 8px}
+                .sub{margin:0 0 16px;color:#5d6c63;font-size:13.5px;line-height:1.7;min-height:23px}
+                .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+                .step{border:1px solid #dfe6df;background:#fffdf8;border-radius:12px;padding:15px 14px;transition:all .35s ease}
+                .step .num{width:28px;height:28px;border-radius:50%;background:#e3efe9;color:#245b49;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;margin-bottom:10px;transition:all .35s ease}
+                .step h3{font-size:14.5px;margin:0 0 6px}
+                .step p{font-size:12.5px;line-height:1.65;color:#5d6c63;margin:0}
+                .step.on{border-color:#245b49;background:#eef6f1;transform:translateY(-3px);box-shadow:0 8px 20px rgba(36,91,73,.12)}
+                .step.on .num{background:#245b49;color:#fff}
+                .bar{height:6px;background:#e4e9e2;border-radius:5px;overflow:hidden;margin-bottom:14px}
+                .bar i{display:block;height:100%;width:33.33%;background:#245b49;border-radius:5px;transition:width .35s ease}
+                .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+                button{border:0;border-radius:8px;padding:9px 16px;font-size:13px;cursor:pointer;background:#245b49;color:#fff;font-weight:600}
+                button.ghost{background:#fffdf8;color:#245b49;border:1px solid #cddbd1}
+                .hint{font-size:12px;color:#7b8b82;margin-left:4px}
+                @media(max-width:560px){.steps{grid-template-columns:1fr}.step{padding:12px}.step.on{transform:none}}
+                </style></head><body><div class="wrap">
+                <span class="tag">教学动画 · 本地演示</span>
+                <h1>__KP__</h1>
+                <p class="sub" id="desc">观察每一步的状态变化，动画会自动推进，也可以手动切换。</p>
+                <div class="steps">
+                <div class="step"><div class="num">1</div><h3>明确初始状态</h3><p>先确认输入与初始条件，以及每一步需要维护的不变量。</p></div>
+                <div class="step"><div class="num">2</div><h3>执行核心步骤</h3><p>按规则逐步推进，留意数据、指针或状态在每一步的变化。</p></div>
+                <div class="step"><div class="num">3</div><h3>检查边界输出</h3><p>处理终止条件与空输入、单元素等边界情况，得到最终结果。</p></div>
+                </div>
+                <div class="bar"><i id="bar"></i></div>
+                <div class="controls"><button id="nextBtn">下一步</button><button id="prevBtn" class="ghost">上一步</button><span class="hint" id="count">1 / 3</span></div>
+                </div><script>
+                (function(){
+                  var i = 0, total = 3;
+                  var descs = ['先确认输入与初始状态，明确每一步要维护的不变量。','执行核心步骤，观察数据、指针或状态如何逐步变化。','检查终止条件与边界情况，得到最终输出。'];
+                  var steps = document.querySelectorAll('.step');
+                  function render(){
+                    for (var j = 0; j < total; j++) steps[j].classList.toggle('on', j === i);
+                    document.getElementById('bar').style.width = ((i + 1) / total * 100) + '%';
+                    document.getElementById('desc').textContent = descs[i];
+                    document.getElementById('count').textContent = (i + 1) + ' / ' + total;
+                  }
+                  function go(step){ i = (step + total) % total; render(); }
+                  document.getElementById('nextBtn').onclick = function(){ go(i + 1); };
+                  document.getElementById('prevBtn').onclick = function(){ go(i - 1); };
+                  setInterval(function(){ go(i + 1); }, 3200);
+                  render();
+                })();
+                </script></body></html>
+                """.replace("__KP__", kp);
     }
 
     private Map<String, Object> profile(String user) {
