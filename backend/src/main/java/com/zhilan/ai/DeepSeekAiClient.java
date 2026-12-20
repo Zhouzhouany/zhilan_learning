@@ -60,6 +60,12 @@ public class DeepSeekAiClient implements AiClient {
                 try (Response response = httpClient.newCall(request).execute()) {
                     String text = response.body() == null ? "" : response.body().string();
                     if (!response.isSuccessful()) {
+                        if (response.code() == 401 || response.code() == 403) {
+                            throw new BizException(502, "DeepSeek API Key 无效或无权限（HTTP " + response.code() + "），请更换有效的 DEEPSEEK_API_KEY，或设置 AI_MOCK_ENABLED=true 使用本地演示模式");
+                        }
+                        if (response.code() == 402) {
+                            throw new BizException(502, "DeepSeek 账户余额不足（HTTP 402），请充值或设置 AI_MOCK_ENABLED=true 使用本地演示模式");
+                        }
                         if (response.code() == 429 || response.code() >= 500) {
                             last = new IOException("DeepSeek HTTP " + response.code());
                             sleep(attempt);
@@ -95,6 +101,12 @@ public class DeepSeekAiClient implements AiClient {
         int completionTokens = 0;
         try (Response response = httpClient.newCall(request).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
+                if (response.code() == 401 || response.code() == 403) {
+                    throw new BizException(502, "DeepSeek API Key 无效或无权限（HTTP " + response.code() + "），请更换有效的 DEEPSEEK_API_KEY，或设置 AI_MOCK_ENABLED=true 使用本地演示模式");
+                }
+                if (response.code() == 402) {
+                    throw new BizException(502, "DeepSeek 账户余额不足（HTTP 402），请充值或设置 AI_MOCK_ENABLED=true 使用本地演示模式");
+                }
                 String text = response.body() == null ? "" : response.body().string();
                 throw new BizException(502, "DeepSeek 调用失败：" + extractError(text, response.code()));
             }
